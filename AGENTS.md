@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep the candidate workflow client-only on the single TanStack route; keep replaceable practice records, schema metadata, validation templates, and transition rules in `src/data/practiceData.js`.
