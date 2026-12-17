@@ -5,7 +5,9 @@ Express + TypeScript backend for the simulated recruitment portal.
 
 ## Endpoints
 - `GET /health`
-- `GET /api/applications` — list 24 practice records
+- `GET /api/applications` — list the 24 initial synthetic records
+- `POST /api/applications` — create a record with `role`, `status`, `submitted_date`, and `reviewer_role`; returns the created record with a generated `application_id`
+- `PATCH /api/applications/:id/status` — update an existing record's status (`pending`, `open`, or `closed`)
 - `GET /api/applications/:id`
 - `GET /api/workflow` — states, transitions, capabilities
 - `POST /api/workflow/check-transition` — `{from,to,role,reviewer_role}`
@@ -19,4 +21,5 @@ Express + TypeScript backend for the simulated recruitment portal.
 cd server
 npm install
 npm run dev      # http://localhost:4000
-npm run test     # vitest (3 validation cases)
+npm run test     # Vitest (11 tests, including T01–T03 validation cases)
+```
