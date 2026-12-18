@@ -143,3 +143,85 @@ cd client && npm install && npm run dev
 Backend: http://localhost:4000/health
 
 Frontend: http://localhost:8080
+
+# QA Report — Task 04 (Test and deploy demo)
+
+Simulated recruitment portal — **SYNTHETIC DATA (fictional practice case)**.
+
+## Scope
+
+Test invalid transitions and unauthorized access before demo deployment.
+
+## Test Environment
+
+- Backend: Express + TypeScript, `http://localhost:4000`
+- Frontend: React + Vite + TanStack, `http://localhost:8080`
+- Test runner: Vitest
+- All data synthetic (24 records, 5 fields)
+
+## Validation Cases (T01–T03)
+
+| Test ID | Test Case | Expected | Observed | Result | Evidence |
+|---------|-----------|----------|----------|--------|----------|
+| T01 | Normal input — valid pending application with recruiter | Record valid; pending→open allowed for owner+recruiter | Valid record. pending→open allowed: true | PASS | `validateRecord => {"valid":true,"errors":[]}` |
+| T02 | Missing/empty input — status field removed | Validation fails with missing status error | Rejected: Missing or empty required field: status | PASS | `validateRecord => {"valid":false,"errors":["Missing or empty required field: status"]}` |
+| T03 | Constraint violation — invalid status 'cancelled' | Validation fails: status must be pending\|open\|closed | Rejected: Invalid status: cancelled | PASS | `validateRecord => {"valid":false,"errors":["Invalid status: cancelled..."]}` |
+
+## QA Test Cases — Invalid Transitions
+
+| Test ID | Test Case | Expected | Observed | Result |
+|---------|-----------|----------|----------|--------|
+| Q01 | closed → open (terminal state) | Rejected | `isTransitionAllowed("closed","open","owner","recruiter") => false` | PASS |
+| Q02 | closed → pending (terminal state) | Rejected | `isTransitionAllowed("closed","pending","owner","recruiter") => false` | PASS |
+| Q03 | pending → pending (same state) | Rejected | `isTransitionAllowed("pending","pending","owner","recruiter") => false` | PASS |
+| Q04 | pending → closed for agent | Rejected | `isTransitionAllowed("pending","closed","agent","recruiter") => false` | PASS |
+
+## QA Test Cases — Unauthorized Access
+
+| Test ID | Test Case | Expected | Observed | Result |
+|---------|-----------|----------|----------|--------|
+| Q05 | viewer triggers pending → open | Rejected | `isTransitionAllowed("pending","open","owner","viewer") => false` | PASS |
+| Q06 | requester opens pending application | Rejected | `isTransitionAllowed("pending","open","requester","recruiter") => false` | PASS |
+| Q07 | agent rejects pending application | Rejected | `isTransitionAllowed("pending","closed","agent","recruiter") => false` | PASS |
+| Q08 | viewer has no available transitions | Empty list | `getAllowedTransitions("pending","owner","viewer") => []` | PASS |
+| Q09 | requester can only close open application | 1 transition (open→closed) | `getAllowedTransitions("open","requester","recruiter") => [close]` | PASS |
+
+## API-level verification
+
+- `POST /api/workflow/check-transition` with `{from:"closed",to:"open",role:"owner",reviewer_role:"recruiter"}` → `{allowed:false}` ✅
+- `POST /api/workflow/check-transition` with `{from:"pending",to:"open",role:"owner",reviewer_role:"viewer"}` → `{allowed:false}` ✅
+- `PATCH /api/applications/APPLICATION-0001/status` with `{status:"cancelled"}` → 400 error ✅
+
+## Demo Deployment
+
+- Frontend: `http://localhost:8080` (local demo)
+- Backend: `http://localhost:4000`
+- GitHub: https://github.com/dikshantgehlot602-pixel/candidate-workflow
+
+### Demo steps
+1. Start backend: `cd server && npm run dev`
+2. Start frontend: `cd client && npm run dev`
+3. Open `http://localhost:8080`
+4. Test Recruiter Review tab — status change via API
+5. Test Validation tab — T01–T03 PASS
+
+## Test Results
+
+- `npm run test` → **11 + 13 = 24 tests passed** (2 test files: validation.test.ts + api.test.ts + qa.test.ts)
+- Invalid transitions: all rejected as expected
+- Unauthorized access: all rejected as expected
+- Invalid input: all rejected as expected
+
+## Assumptions
+
+- `closed` is terminal; reopen is a constraint violation.
+- `viewer` is read-only; cannot trigger transitions.
+- `owner` full permissions; `agent` limited; `requester` submit/close only.
+- In-memory store resets on server restart.
+
+## Limitations
+
+- All data synthetic; no real records.
+- `submitted_date` placeholder ("Submitted Date N").
+- No DB persistence; no authentication.
+- Demo is local-only (no cloud deployment) — GitHub repo serves as deliverable.

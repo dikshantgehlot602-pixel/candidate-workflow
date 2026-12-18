@@ -23,3 +23,14 @@ npm install
 npm run dev      # http://localhost:4000
 npm run test     # Vitest (11 tests, including T01–T03 validation cases)
 ```
+
+## Task 04 — Test and deploy demo
+
+- **QA tests**: `server/tests/qa.test.ts` — invalid transitions (closed→open, closed→pending, same-state) + unauthorized access (viewer, requester, agent restrictions)
+- **QA report**: `QA-REPORT.md` — validation cases T01–T03 + QA test cases Q01–Q09 with expected/observed/evidence
+- **Demo**: local demo via `npm run dev` (backend + frontend), GitHub repo as deliverable
+
+### Run QA tests
+```bash
+cd server
+npm run test
