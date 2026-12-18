@@ -63,6 +63,24 @@ All records are synthetic. POST generates APPLICATION-0025, APPLICATION-0026, �
 
 Validation cases (T01–T03) remain unchanged and pass.
 
+Task 03 — Recruiter Dashboard
+Status filters — Applications tab + Recruiter Review tab me status, reviewer, role, search filters
+
+Recruiter review screen — "Review" tab me har application ka status change (pending/open/closed) backend API (PATCH /api/applications/:id/status) se hota hai
+
+Validation cases — T01–T03 (normal, missing input, constraint violation) — sab PASS
+
+Recruiter Review flow
+Review tab kholo
+
+Status / reviewer / search se filter karo
+
+Application ka status button dabao (pending / open / closed)
+
+Backend PATCH /api/applications/:id/status call hoti hai
+
+List refresh hoti hai — naya status dikhta hai
+
 Tools
 React, Vite, Tailwind CSS v4, TanStack Start/Router, TypeScript, Lucide icons, Express, CORS, Vitest, tsx.
 
@@ -80,6 +98,8 @@ Built Express routes and connected frontend via /api/*.
 Added in-memory store (store.ts) for create/list/status operations (Task 02).
 
 Added API tests in server/tests/api.test.ts.
+
+Added Recruiter Review screen in frontend with status change via PATCH API (Task 03).
 
 Assumptions
 closed is terminal; reopening is a constraint violation.

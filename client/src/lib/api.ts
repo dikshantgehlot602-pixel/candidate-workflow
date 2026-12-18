@@ -34,3 +34,35 @@ export async function fetchValidation(): Promise<ApiValidationResult[]> {
   if (!res.ok) throw new Error(`Failed to fetch validation: ${res.status}`);
   return res.json();
 }
+
+// Task 02/03 — create + status update
+export async function createApplication(input: {
+  role: string;
+  status: string;
+  submitted_date: string;
+  reviewer_role: string;
+}): Promise<ApiApplication> {
+  const res = await fetch(`${BASE}/api/applications`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(`Failed to create application: ${res.status}`);
+  return res.json();
+}
+
+export async function updateApplicationStatus(
+  id: string,
+  status: "pending" | "open" | "closed"
+): Promise<ApiApplication> {
+  const res = await fetch(`${BASE}/api/applications/${id}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to update status: ${res.status}`);
+  }
+  return res.json();
+}

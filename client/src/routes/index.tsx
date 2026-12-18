@@ -39,16 +39,22 @@ import {
   type TransitionRule,
 } from "@/data/practiceData.js";
 import { runValidationSuite, type ValidationOutcome } from "@/lib/practiceValidation";
-import { fetchApplications, fetchValidation, type ApiApplication } from "@/lib/api";
+import {
+  fetchApplications,
+  fetchValidation,
+  updateApplicationStatus,
+  type ApiApplication,
+} from "@/lib/api";
 
 
-type SectionId = "dashboard" | "workflow" | "applications" | "schema" | "validation" | "docs";
+type SectionId = "dashboard" | "workflow" | "applications" | "schema" | "validation" | "docs" | "review";
 type FilterValue<T extends string> = "all" | T;
 
 const NAV_ITEMS: { id: SectionId; label: string; icon: LucideIcon }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "workflow", label: "Workflow", icon: Workflow },
   { id: "applications", label: "Applications", icon: BriefcaseBusiness },
+  { id: "review", label: "Review", icon: Eye },
   { id: "schema", label: "Schema", icon: FileText },
   { id: "validation", label: "Validation", icon: ClipboardCheck },
   { id: "docs", label: "README / Docs", icon: BookOpen },
@@ -78,6 +84,10 @@ const SECTION_INFO: Record<SectionId, { title: string; subtitle: string }> = {
   docs: {
     title: "README / Docs",
     subtitle: "How this practice workflow is structured, tested, and limited.",
+  },
+  review: {
+    title: "Recruiter review screen",
+    subtitle: "Filter applications and change status through the backend API.",
   },
 };
 
@@ -121,9 +131,12 @@ function Index() {
   const [applications, setApplications] = useState<PracticeApplication[] | null>(null);
   const [loadingApps, setLoadingApps] = useState(true);
   const [appsError, setAppsError] = useState<string | null>(null);
-  const [apiValidationResults, setApiValidationResults] = useState<ValidationOutcome[] | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [validationLoading, setValidationLoading] = useState(false);
+
+  // ---- Task 03: Recruiter review state ----
+  const [reviewLoadingId, setReviewLoadingId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   // Fetch applications from backend on mount
   useEffect(() => {
@@ -147,7 +160,6 @@ function Index() {
     };
   }, []);
 
-  // Use API data if loaded, otherwise fallback to empty (loading state shown)
   const sourceApplications = applications ?? [];
 
   const filteredApplications = useMemo(() => {
@@ -177,16 +189,13 @@ function Index() {
     setRoleFilter("all");
   };
 
-  // Run validation: prefer backend, fallback to client-side
   const runValidation = async () => {
     setValidationLoading(true);
     setValidationError(null);
     try {
       const apiResults = await fetchValidation();
-      setApiValidationResults(apiResults as ValidationOutcome[]);
       setValidationResults(apiResults as ValidationOutcome[]);
     } catch (err) {
-      // Fallback to client-side validation if backend is not reachable
       const localResults = runValidationSuite(sourceApplications);
       setValidationResults(localResults);
       setValidationError(
@@ -194,6 +203,24 @@ function Index() {
       );
     } finally {
       setValidationLoading(false);
+    }
+  };
+
+  // Task 03: change status via backend PATCH endpoint
+  const handleStatusChange = async (
+    id: string,
+    newStatus: "pending" | "open" | "closed"
+  ) => {
+    setReviewLoadingId(id);
+    setReviewError(null);
+    try {
+      await updateApplicationStatus(id, newStatus);
+      const refreshed = await fetchApplications();
+      setApplications(refreshed as PracticeApplication[]);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Failed to update status");
+    } finally {
+      setReviewLoadingId(null);
     }
   };
 
@@ -300,6 +327,14 @@ function Index() {
                   onOpenApplication={setSelectedApplication}
                 />
               )}
+              {activeSection === "review" && (
+                <RecruiterReviewSection
+                  applications={sourceApplications}
+                  onStatusChange={handleStatusChange}
+                  loadingId={reviewLoadingId}
+                  error={reviewError}
+                />
+              )}
               {activeSection === "schema" && <SchemaSection />}
               {activeSection === "validation" && (
                 <ValidationSection
@@ -324,6 +359,155 @@ function Index() {
         <ApplicationDrawer application={selectedApplication} onClose={() => setSelectedApplication(null)} />
       )}
     </div>
+  );
+}
+
+/* ===== Task 03: Recruiter Review Screen ===== */
+function RecruiterReviewSection({
+  applications,
+  onStatusChange,
+  loadingId,
+  error,
+}: {
+  applications: PracticeApplication[];
+  onStatusChange: (id: string, status: "pending" | "open" | "closed") => void;
+  loadingId: string | null;
+  error: string | null;
+}) {
+  const [statusFilter, setStatusFilter] = useState<FilterValue<ApplicationStatus>>("all");
+  const [reviewerFilter, setReviewerFilter] = useState<FilterValue<ReviewerRole>>("all");
+  const [search, setSearch] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return applications.filter((app) => {
+      const mSearch = !q || app.application_id.toLowerCase().includes(q);
+      const mStatus = statusFilter === "all" || app.status === statusFilter;
+      const mReviewer = reviewerFilter === "all" || app.reviewer_role === reviewerFilter;
+      return mSearch && mStatus && mReviewer;
+    });
+  }, [applications, search, statusFilter, reviewerFilter]);
+
+  return (
+    <>
+      <SectionIntro
+        eyebrow="Recruiter · review screen"
+        title="Review applications"
+        description="Filter by status and reviewer, then change an application's status through the backend API."
+        action={
+          <span className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
+            <Eye className="size-3.5" aria-hidden="true" />{filtered.length} shown
+          </span>
+        }
+      />
+
+      {error && (
+        <div className="mb-5 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-xs leading-5 text-destructive sm:p-5">
+          <p className="font-semibold">Status update error</p>
+          <p className="mt-1 text-muted-foreground">{error}</p>
+        </div>
+      )}
+
+      <section className="mb-5 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(230px,1.4fr)_repeat(2,minmax(140px,0.8fr))]">
+          <label className="relative block">
+            <span className="sr-only">Search by application ID</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <input
+              aria-label="Search by application ID"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search application ID..."
+              className="h-10 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/75 focus:border-primary/60 focus:ring-2 focus:ring-ring/20"
+            />
+          </label>
+          <FilterSelect
+            label="Filter by status"
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v as FilterValue<ApplicationStatus>)}
+            options={STATUS_VALUES}
+            allLabel="All statuses"
+          />
+          <FilterSelect
+            label="Filter by reviewer role"
+            value={reviewerFilter}
+            onChange={(v) => setReviewerFilter(v as FilterValue<ReviewerRole>)}
+            options={REVIEWER_ROLE_VALUES}
+            allLabel="All reviewers"
+          />
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse text-left">
+            <caption className="sr-only">Recruiter review table with status change actions.</caption>
+            <thead>
+              <tr className="bg-muted/45 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                <th scope="col" className="px-5 py-3.5">Application ID</th>
+                <th scope="col" className="px-4 py-3.5">Role</th>
+                <th scope="col" className="px-4 py-3.5">Status</th>
+                <th scope="col" className="px-4 py-3.5">Reviewer</th>
+                <th scope="col" className="px-4 py-3.5">Change status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/80">
+              {filtered.map((app) => (
+                <tr key={app.application_id} className="text-sm">
+                  <td className="px-5 py-4 font-semibold text-primary">{app.application_id}</td>
+                  <td className="px-4 py-4 capitalize text-foreground">{app.role}</td>
+                  <td className="px-4 py-4"><StatusBadge status={app.status} /></td>
+                  <td className="px-4 py-4">
+                    <span className="inline-flex items-center gap-1.5 text-xs capitalize text-foreground">
+                      {app.reviewer_role === "viewer" ? (
+                        <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+                      )}
+                      {app.reviewer_role}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4">
+                    <div className="flex gap-1.5">
+                      {(["pending", "open", "closed"] as const).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          disabled={app.status === s || loadingId === app.application_id}
+                          onClick={() => onStatusChange(app.application_id, s)}
+                          className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide transition disabled:opacity-40 ${
+                            app.status === s
+                              ? "bg-primary/10 text-primary cursor-default"
+                              : "border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                          }`}
+                        >
+                          {loadingId === app.application_id ? "…" : s}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-14 text-center">
+                    <div className="mx-auto flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                      <Search className="size-4" aria-hidden="true" />
+                    </div>
+                    <p className="mt-3 text-sm font-semibold">No applications match</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Try another ID or clear one of the filters.</p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+          <span>Showing {filtered.length} of {applications.length} records</span>
+          <span>Status changes go through PATCH /api/applications/:id/status</span>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -392,8 +576,8 @@ function NavigationButton({
       aria-current={active ? "page" : undefined}
       onClick={onClick}
       className={`group flex shrink-0 items-center gap-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${compact
-          ? `px-3 py-2 ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
-          : `w-full px-3 py-2.5 ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
+        ? `px-3 py-2 ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
+        : `w-full px-3 py-2.5 ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`
         }`}
     >
       <Icon className="size-[17px] shrink-0" strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
